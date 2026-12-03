@@ -72,3 +72,13 @@ impl<T: Serialize> IntoResponse for Idempotent<T> {
         response
     }
 }
+
+/// Result of checking a photo against an enrolled subject.
+#[derive(Debug, Clone, Serialize)]
+pub struct SubjectVerifyBody {
+    #[serde(flatten)]
+    pub base: VerifyBody,
+    pub subject_id: Uuid,
+    /// How many enrolled photos were compared. Unknown (`null`) in a replay.
+    pub templates_compared: Option<usize>,
+}
