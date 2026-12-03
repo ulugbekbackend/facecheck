@@ -28,11 +28,7 @@ async fn ready(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
             .execute(&state.pool)
             .await
             .map_err(|e| format!("database: {e}"))?;
-        state
-            .engine
-            .ping()
-            .await
-            .map_err(|e| format!("engine: {e}"))
+        state.engine.ping().map_err(|e| format!("engine: {e}"))
     };
     let outcome = tokio::time::timeout(READY_TIMEOUT, probe).await;
     match outcome {

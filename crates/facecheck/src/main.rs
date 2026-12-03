@@ -7,9 +7,10 @@ use std::time::Duration;
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use facecheck::config::Config;
-use facecheck::state::{AppState, ModelInfo, StaticEngineHealth};
+use facecheck::engine_pool::{EngineFactory, EnginePool, PoolLimits};
+use facecheck::state::AppState;
 use facecheck::{db, logging, routes};
-use facecheck_core::{MODEL_NAME, MODEL_VERSION};
+use facecheck_core::{EngineConfig, FaceEngine, SFaceEngine};
 
 #[derive(Parser)]
 #[command(name = "facecheck", version, about = "Face verification service")]
@@ -75,10 +76,7 @@ async fn run(command: Command) -> anyhow::Result<()> {
 
 async fn serve(config: Config, pool: sqlx::PgPool) -> anyhow::Result<()> {
     let port = config.api_port;
-    let engine = Arc::new(StaticEngineHealth(ModelInfo {
-        name: MODEL_NAME.into(),
-        version: MODEL_VERSION.into(),
-    }));
+    let engine = start_engines(&config).context("cannot start the engine workers")?;
     let state = AppState::new(pool, config, engine);
     let addr = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
     let listener = tokio::net::TcpListener::bind(addr)
@@ -124,4 +122,22 @@ fn healthcheck() -> anyhow::Result<()> {
     stream.read_exact(&mut head)?;
     anyhow::ensure!(&head == b"HTTP/1.1 200", "unhealthy response");
     Ok(())
+}
+
+/// Starts the worker threads, each with its own YuNet + SFace engine.
+fn start_engines(config: &Config) -> anyhow::Result<Arc<EnginePool>> {
+    let models_dir = config.models_dir.clone();
+    let engine_config = EngineConfig {
+        largest_face_only: config.largest_face_only,
+        ..EngineConfig::default()
+    };
+    let factory: EngineFactory = Arc::new(move || {
+        SFaceEngine::new(&models_dir, engine_config.clone())
+            .map(|engine| Box::new(engine) as Box<dyn FaceEngine>)
+    });
+    let limits = PoolLimits {
+        max_queue: config.max_queue,
+        max_bytes: config.max_queue_mb * 1024 * 1024,
+    };
+    Ok(EnginePool::start(config.workers, limits, factory)?)
 }

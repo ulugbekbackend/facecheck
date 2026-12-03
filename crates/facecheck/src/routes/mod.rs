@@ -8,13 +8,17 @@ use crate::middleware::{access_log, body_limit, request_id};
 use crate::state::AppState;
 
 pub mod admin;
+pub mod detect;
 pub mod health;
+pub mod verify;
 
 /// Routes without middleware (tests add their own routes before layering).
 pub fn routes(state: AppState) -> Router {
     Router::new()
         .merge(health::router())
         .merge(admin::router())
+        .merge(detect::router())
+        .merge(verify::router())
         .with_state(state)
 }
 
