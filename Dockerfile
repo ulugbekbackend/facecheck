@@ -25,6 +25,10 @@ RUN cmake -G Ninja ../opencv \
       -DBUILD_opencv_python3=OFF -DBUILD_opencv_java=OFF -DBUILD_opencv_apps=OFF \
  && ninja install
 
+# Debug symbols are not needed at runtime and make the libraries much larger.
+FROM opencv AS opencv-slim
+RUN strip --strip-unneeded /opt/opencv/lib/libopencv_*.so.5.1.0
+
 # ---------------------------------------------------------------------------
 # Stage "dev": Rust toolchain + OpenCV, used for building and running tests
 # ---------------------------------------------------------------------------
@@ -77,7 +81,7 @@ FROM debian:trixie-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends libjpeg62-turbo libpng16-16 \
     && rm -rf /var/lib/apt/lists/*
 # Only the versioned libraries; ldconfig recreates the soname links.
-COPY --from=opencv /opt/opencv/lib/libopencv_*.so.5.1.0 /usr/local/lib/
+COPY --from=opencv-slim /opt/opencv/lib/libopencv_*.so.5.1.0 /usr/local/lib/
 RUN ldconfig
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin facecheck \
     && mkdir -p /app/data && chown -R facecheck /app
