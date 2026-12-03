@@ -4,6 +4,7 @@ use std::path::Path;
 
 use opencv::core::{self, Mat, Ptr, Size};
 use opencv::imgcodecs;
+use opencv::imgproc;
 use opencv::objdetect::{FaceDetectorYN, FaceRecognizerSF};
 use opencv::prelude::*;
 
@@ -160,11 +161,17 @@ impl SFaceEngine {
     }
 
     /// Aligns a face and computes its normalized embedding.
+    ///
+    /// A face much larger than the 112x112 aligned crop is first shrunk with area averaging.
+    /// Cutting it straight out of a huge photo samples single pixels and aliases, which would
+    /// make the same face score differently depending on the photo's resolution.
     pub fn embed_face(&mut self, image: &Mat, face: &RawFace) -> Result<Embedding, FaceError> {
         let bgr = ensure_bgr(image)?;
-        let face_row = Mat::from_slice(&face.0)?;
+        let (region, row) = shrink_around_face(&bgr, face)?;
+        let face_row = Mat::from_slice(&row)?;
         let mut aligned = Mat::default();
-        self.recognizer.align_crop(&*bgr, &face_row, &mut aligned)?;
+        self.recognizer
+            .align_crop(&*region, &face_row, &mut aligned)?;
         self.feature_from_aligned(&aligned)
     }
 
@@ -257,6 +264,49 @@ impl FaceEngine for SFaceEngine {
             Mat::new_rows_cols_with_default(64, 64, core::CV_8UC3, core::Scalar::all(127.0))?;
         self.detect_raw(&blank).map(|_| ())
     }
+}
+
+/// Faces wider than this (pixels) are shrunk before alignment.
+const ALIGN_MAX_FACE_WIDTH: f64 = 224.0;
+/// Width the face is shrunk to.
+const ALIGN_TARGET_FACE_WIDTH: f64 = 160.0;
+
+/// Returns the part of the image around a large face, shrunk so the face is about
+/// [`ALIGN_TARGET_FACE_WIDTH`] wide, together with the face row in that part's coordinates.
+/// Small faces are returned as they are.
+fn shrink_around_face<'a>(
+    image: &'a Mat,
+    face: &RawFace,
+) -> Result<(std::borrow::Cow<'a, Mat>, [f32; 15]), FaceError> {
+    if face.width() <= ALIGN_MAX_FACE_WIDTH {
+        return Ok((std::borrow::Cow::Borrowed(image), face.0));
+    }
+    let factor = ALIGN_TARGET_FACE_WIDTH / face.width();
+    let margin = face.width() * 0.75;
+    let x0 = ((face.x() - margin).floor() as i32).clamp(0, image.cols() - 1);
+    let y0 = ((face.y() - margin).floor() as i32).clamp(0, image.rows() - 1);
+    let x1 = ((face.x() + face.width() + margin).ceil() as i32).clamp(x0 + 1, image.cols());
+    let y1 = ((face.y() + face.height() + margin).ceil() as i32).clamp(y0 + 1, image.rows());
+    let part = Mat::roi(image, core::Rect::new(x0, y0, x1 - x0, y1 - y0))?;
+    let mut small = Mat::default();
+    imgproc::resize(
+        &part,
+        &mut small,
+        Size::default(),
+        factor,
+        factor,
+        imgproc::INTER_AREA,
+    )?;
+
+    let (f, dx, dy) = (factor as f32, x0 as f32, y0 as f32);
+    let mut row = face.0;
+    row[2] *= f;
+    row[3] *= f;
+    for pair in [0usize, 4, 6, 8, 10, 12] {
+        row[pair] = (row[pair] - dx) * f;
+        row[pair + 1] = (row[pair + 1] - dy) * f;
+    }
+    Ok((std::borrow::Cow::Owned(small), row))
 }
 
 /// Reads an image file as a decoded BGR matrix (for tools and tests).
