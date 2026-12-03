@@ -18,6 +18,21 @@ use sqlx::{Connection, PgConnection, PgPool};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+/// The configuration of a test run: the environment (and `.env`), where the port the server would
+/// listen on is irrelevant and may be absent.
+fn test_config() -> Result<Config, facecheck::config::ConfigError> {
+    let _ = dotenvy::dotenv();
+    let mut pairs: Vec<(String, String)> = std::env::vars().collect();
+    let has_port = pairs
+        .iter()
+        .any(|(key, value)| key == "API_PORT" && !value.trim().is_empty());
+    if !has_port {
+        pairs.retain(|(key, _)| key != "API_PORT");
+        pairs.push(("API_PORT".to_owned(), u16::MAX.to_string()));
+    }
+    Config::from_pairs(pairs)
+}
+
 /// A database that exists only for one test.
 pub struct TestDb {
     pub pool: PgPool,
@@ -31,7 +46,7 @@ impl TestDb {
     /// configured, unless `REQUIRE_DB=1`, in which case a missing database fails the test.
     pub async fn create() -> Option<Self> {
         let require = std::env::var("REQUIRE_DB").is_ok_and(|v| v == "1");
-        let mut config = match Config::from_env() {
+        let mut config = match test_config() {
             Ok(c) => c,
             Err(e) if !require => {
                 eprintln!("skipping, no database configured: {e}");
