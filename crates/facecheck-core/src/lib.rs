@@ -2,6 +2,7 @@
 
 pub mod engine;
 pub mod error;
+pub mod fake;
 pub mod image;
 pub mod quality;
 
