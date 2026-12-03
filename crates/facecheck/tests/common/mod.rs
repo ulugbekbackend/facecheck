@@ -7,7 +7,10 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, Response};
 use facecheck::config::Config;
-use facecheck::state::{AppState, ModelInfo, StaticEngineHealth};
+use facecheck::engine_pool::{EngineFactory, EnginePool, PoolLimits};
+use facecheck::state::AppState;
+use facecheck_core::FaceEngine;
+use facecheck_core::fake::FakeEngine;
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::postgres::PgPoolOptions;
@@ -57,18 +60,12 @@ impl TestDb {
             .expect("connect to test database");
         facecheck::db::migrate(&pool).await.expect("migrate");
         config.max_image_mb = 1;
+        config.workers = 2;
         Some(Self { pool, config, name })
     }
 
     pub fn state(&self) -> AppState {
-        AppState::new(
-            self.pool.clone(),
-            self.config.clone(),
-            Arc::new(StaticEngineHealth(ModelInfo {
-                name: "test-model".into(),
-                version: "1".into(),
-            })),
-        )
+        AppState::new(self.pool.clone(), self.config.clone(), self.engine())
     }
 
     pub fn app(&self) -> Router {
@@ -121,4 +118,57 @@ pub async fn body_bytes(response: Response<Body>) -> Vec<u8> {
 
 pub async fn body_json(response: Response<Body>) -> Value {
     serde_json::from_slice(&body_bytes(response).await).expect("json body")
+}
+
+impl TestDb {
+    /// Engine workers running the fake engine, sized by the test configuration.
+    pub fn engine(&self) -> Arc<EnginePool> {
+        let factory: EngineFactory = Arc::new(|| Ok(Box::new(FakeEngine) as Box<dyn FaceEngine>));
+        EnginePool::start(
+            self.config.workers,
+            PoolLimits {
+                max_queue: self.config.max_queue,
+                max_bytes: self.config.max_queue_mb * 1024 * 1024,
+            },
+            factory,
+        )
+        .expect("start the fake engine pool")
+    }
+}
+
+/// A multipart/form-data body: `(field name, file name, content)` parts.
+pub fn multipart(parts: &[(&str, &[u8])]) -> (String, Vec<u8>) {
+    const BOUNDARY: &str = "----facecheck-test-boundary";
+    let mut body = Vec::new();
+    for (name, content) in parts {
+        body.extend_from_slice(format!("--{BOUNDARY}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"{name}\"; filename=\"{name}.bin\"\r\n")
+                .as_bytes(),
+        );
+        body.extend_from_slice(b"Content-Type: application/octet-stream\r\n\r\n");
+        body.extend_from_slice(content);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{BOUNDARY}--\r\n").as_bytes());
+    (format!("multipart/form-data; boundary={BOUNDARY}"), body)
+}
+
+/// POST a multipart request with an API key and optional extra headers.
+pub async fn post_images(
+    app: &Router,
+    uri: &str,
+    key: Option<&str>,
+    parts: &[(&str, &[u8])],
+    headers: &[(&str, &str)],
+) -> Response<Body> {
+    let (content_type, body) = multipart(parts);
+    let mut request = Request::post(uri).header("content-type", content_type);
+    if let Some(key) = key {
+        request = request.header("x-api-key", key);
+    }
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    send(app, request.body(Body::from(body)).unwrap()).await
 }

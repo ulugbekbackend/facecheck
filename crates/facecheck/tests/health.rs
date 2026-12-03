@@ -25,7 +25,7 @@ async fn ready_reports_the_model() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = body_json(response).await;
     assert_eq!(body["status"], "ok");
-    assert_eq!(body["model_name"], "test-model");
+    assert_eq!(body["model_name"], "fake");
     assert_eq!(body["model_version"], "1");
 }
 
