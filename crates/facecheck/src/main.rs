@@ -30,6 +30,8 @@ enum Command {
         #[arg(long)]
         name: String,
     },
+    /// Delete stored images older than RETENTION_DAYS
+    PurgeImages,
     /// Probe /health/live on the local server (for container health checks)
     Healthcheck,
 }
@@ -67,6 +69,19 @@ async fn run(command: Command) -> anyhow::Result<()> {
             println!("client id: {}", client.id);
             println!("api key:   {key}");
             println!("Store this key now, it cannot be shown again.");
+        }
+        Command::PurgeImages => {
+            let storage = facecheck::storage::LocalStorage::new(config.storage_dir.clone());
+            let report = facecheck::services::retention::purge_images(
+                &pool,
+                &storage,
+                config.retention_days,
+            )
+            .await?;
+            println!(
+                "removed images of {} verifications in {} batches",
+                report.verifications, report.batches
+            );
         }
         Command::Serve => serve(config, pool).await?,
         Command::Healthcheck => unreachable!("handled before the runtime starts"),
