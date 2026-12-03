@@ -38,3 +38,54 @@ ENV PKG_CONFIG_PATH=/opt/opencv/lib/pkgconfig \
     LD_LIBRARY_PATH=/opt/opencv/lib \
     OPENCV_LINK_PATHS=/opt/opencv/lib
 WORKDIR /app
+
+# ---------------------------------------------------------------------------
+# Stage "chef": dependency-only builds are cached with cargo-chef
+# ---------------------------------------------------------------------------
+FROM dev AS chef
+RUN cargo install cargo-chef --locked
+
+FROM chef AS planner
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+RUN cargo chef prepare --recipe-path recipe.json
+
+# ---------------------------------------------------------------------------
+# Stage "build": the release binary
+# ---------------------------------------------------------------------------
+FROM chef AS build
+COPY --from=planner /app/recipe.json recipe.json
+RUN cargo chef cook --release --locked --recipe-path recipe.json
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY migrations ./migrations
+RUN cargo build --release --locked --bin facecheck
+
+# ---------------------------------------------------------------------------
+# Stage "models": face models, verified by sha256
+# ---------------------------------------------------------------------------
+FROM debian:trixie-slim AS models
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+COPY scripts/download_models.sh /download_models.sh
+RUN sh /download_models.sh /models
+
+# ---------------------------------------------------------------------------
+# Stage "runtime": the small final image
+# ---------------------------------------------------------------------------
+FROM debian:trixie-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends libjpeg62-turbo libpng16-16 \
+    && rm -rf /var/lib/apt/lists/*
+# Only the versioned libraries; ldconfig recreates the soname links.
+COPY --from=opencv /opt/opencv/lib/libopencv_*.so.5.1.0 /usr/local/lib/
+RUN ldconfig
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin facecheck \
+    && mkdir -p /app/data && chown -R facecheck /app
+WORKDIR /app
+COPY --from=build /app/target/release/facecheck /usr/local/bin/facecheck
+COPY --from=models /models /app/models
+USER 10001
+ENV MODELS_DIR=/app/models
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 CMD ["facecheck", "healthcheck"]
+ENTRYPOINT ["facecheck"]
+CMD ["serve"]
