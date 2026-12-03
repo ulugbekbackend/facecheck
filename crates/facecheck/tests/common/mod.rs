@@ -61,14 +61,14 @@ impl TestDb {
     }
 
     pub fn state(&self) -> AppState {
-        AppState {
-            pool: self.pool.clone(),
-            config: Arc::new(self.config.clone()),
-            engine: Arc::new(StaticEngineHealth(ModelInfo {
+        AppState::new(
+            self.pool.clone(),
+            self.config.clone(),
+            Arc::new(StaticEngineHealth(ModelInfo {
                 name: "test-model".into(),
                 version: "1".into(),
             })),
-        }
+        )
     }
 
     pub fn app(&self) -> Router {

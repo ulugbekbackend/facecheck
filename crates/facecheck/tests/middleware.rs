@@ -150,22 +150,33 @@ impl<'a> MakeWriter<'a> for Capture {
     }
 }
 
+/// A process-wide subscriber: per-thread subscribers race with other parallel tests over
+/// tracing's callsite cache, so the capture is installed once for the whole test binary.
+fn global_capture() -> &'static Capture {
+    static CAPTURE: std::sync::OnceLock<Capture> = std::sync::OnceLock::new();
+    CAPTURE.get_or_init(|| {
+        let capture = Capture::default();
+        let subscriber = tracing_subscriber::fmt()
+            .json()
+            .flatten_event(true)
+            .with_writer(capture.clone())
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).expect("single global subscriber");
+        capture
+    })
+}
+
 #[tokio::test]
 async fn access_log_has_the_route_template_not_the_real_path() {
     let Some(db) = TestDb::create().await else {
         return;
     };
+    let capture = global_capture();
     let app = app_with_probes(&db);
-    let capture = Capture::default();
-    let subscriber = tracing_subscriber::fmt()
-        .json()
-        .flatten_event(true)
-        .with_writer(capture.clone())
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let id = format!("log-test-{}", uuid::Uuid::new_v4().simple());
 
     let request = Request::get("/_t/secret-person-42/verify")
-        .header("x-request-id", "req-1")
+        .header("x-request-id", &id)
         .body(Body::empty())
         .unwrap();
     assert_eq!(send(&app, request).await.status(), StatusCode::OK);
@@ -173,11 +184,11 @@ async fn access_log_has_the_route_template_not_the_real_path() {
     let logged = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
     let line = logged
         .lines()
-        .find(|l| l.contains("\"route\""))
-        .expect("access log line");
+        .find(|l| l.contains(&id))
+        .expect("access log line for this request");
     let entry: serde_json::Value = serde_json::from_str(line).unwrap();
     assert_eq!(entry["route"], "/_t/{external_id}/verify");
-    assert_eq!(entry["request_id"], "req-1");
+    assert_eq!(entry["request_id"], id.as_str());
     assert_eq!(entry["method"], "GET");
     assert_eq!(entry["status"], 200);
     assert!(entry["duration_ms"].is_number());
