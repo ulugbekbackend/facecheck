@@ -116,6 +116,8 @@ impl SFaceEngine {
             }
         }
         core::set_num_threads(1)?;
+        // OpenCV 5 warns on every model load about unsupported targets; keep only errors.
+        core::set_log_level(core::LogLevel::LOG_LEVEL_ERROR)?;
         let initial = Size::new(320, 320);
         let detector =
             FaceDetectorYN::create(&yunet.to_string_lossy(), "", initial, 0.7, 0.3, 50, 0, 0)
