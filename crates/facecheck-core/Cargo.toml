@@ -6,3 +6,4 @@ license.workspace = true
 
 [dependencies]
 opencv = { version = "0.102.0", default-features = false, features = ["clang-runtime", "imgproc", "imgcodecs", "dnn", "objdetect"] }
+thiserror = "2.0.21"
