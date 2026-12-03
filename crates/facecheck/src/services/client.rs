@@ -49,6 +49,16 @@ pub async fn create_client(
     Ok((row, key))
 }
 
+/// Gives a client a new key. The old one stops working immediately.
+pub async fn rotate_key(
+    pool: &PgPool,
+    id: Uuid,
+) -> Result<Option<(ClientRow, String)>, CreateClientError> {
+    let key = generate_api_key()?;
+    let row = clients::set_key_hash(pool, id, &hash_api_key(&key)).await?;
+    Ok(row.map(|row| (row, key)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

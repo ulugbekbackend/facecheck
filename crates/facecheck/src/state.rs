@@ -7,6 +7,7 @@ use std::sync::Arc;
 use sqlx::PgPool;
 
 use crate::config::Config;
+use crate::rate_limit::{RateLimiter, system_clock};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -38,4 +39,20 @@ pub struct AppState {
     pub pool: PgPool,
     pub config: Arc<Config>,
     pub engine: Arc<dyn EngineHealth>,
+    pub rate_limiter: Arc<RateLimiter>,
+}
+
+impl AppState {
+    pub fn new(pool: PgPool, config: Config, engine: Arc<dyn EngineHealth>) -> Self {
+        let rate_limiter = Arc::new(RateLimiter::new(
+            config.rate_limit_per_minute,
+            system_clock(),
+        ));
+        Self {
+            pool,
+            config: Arc::new(config),
+            engine,
+            rate_limiter,
+        }
+    }
 }

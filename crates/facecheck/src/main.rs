@@ -75,14 +75,11 @@ async fn run(command: Command) -> anyhow::Result<()> {
 
 async fn serve(config: Config, pool: sqlx::PgPool) -> anyhow::Result<()> {
     let port = config.api_port;
-    let state = AppState {
-        pool,
-        config: Arc::new(config),
-        engine: Arc::new(StaticEngineHealth(ModelInfo {
-            name: MODEL_NAME.into(),
-            version: MODEL_VERSION.into(),
-        })),
-    };
+    let engine = Arc::new(StaticEngineHealth(ModelInfo {
+        name: MODEL_NAME.into(),
+        version: MODEL_VERSION.into(),
+    }));
+    let state = AppState::new(pool, config, engine);
     let addr = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
     let listener = tokio::net::TcpListener::bind(addr)
         .await

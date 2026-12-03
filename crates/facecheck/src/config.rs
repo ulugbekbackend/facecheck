@@ -14,6 +14,10 @@ pub const MIN_ADMIN_KEY_LEN: usize = 32;
 pub struct Secret(String);
 
 impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
     pub fn expose(&self) -> &str {
         &self.0
     }

@@ -7,11 +7,15 @@ use axum::middleware::{from_fn, from_fn_with_state};
 use crate::middleware::{access_log, body_limit, request_id};
 use crate::state::AppState;
 
+pub mod admin;
 pub mod health;
 
 /// Routes without middleware (tests add their own routes before layering).
 pub fn routes(state: AppState) -> Router {
-    Router::new().merge(health::router()).with_state(state)
+    Router::new()
+        .merge(health::router())
+        .merge(admin::router())
+        .with_state(state)
 }
 
 /// Wraps routes in the standard middleware: request id (outermost), access log, body limit.
