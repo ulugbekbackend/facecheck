@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Format and dependency checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check formatting
+        run: |
+          rustup component add rustfmt
+          cargo fmt --all --check
+      - name: Check licenses and advisories
+        uses: EmbarkStudios/cargo-deny-action@v2
+
+  test:
+    name: Clippy and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick throwaway database settings
+        run: |
+          {
+            echo "DB_NAME=facecheck"
+            echo "DB_USER=facecheck"
+            echo "DB_PASSWORD=$(openssl rand -hex 16)"
+            echo "DB_HOST=ci-db"
+            echo "DB_PORT=$((20000 + RANDOM % 20000))"
+          } >> "$GITHUB_ENV"
+
+      - name: Start PostgreSQL
+        run: |
+          docker network create ci-net
+          docker run -d --name ci-db --network ci-net \
+            -e POSTGRES_DB="$DB_NAME" -e POSTGRES_USER="$DB_USER" -e POSTGRES_PASSWORD="$DB_PASSWORD" \
+            postgres:18-alpine postgres -p "$DB_PORT"
+          for _ in $(seq 1 30); do
+            docker exec ci-db pg_isready -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" && exit 0
+            sleep 1
+          done
+          echo "PostgreSQL did not start" >&2
+          exit 1
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the development image (OpenCV layer is cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: dev
+          load: true
+          tags: facecheck-dev
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Download the models
+        run: sh scripts/download_models.sh models
+
+      - name: Clippy and tests
+        run: |
+          docker run --rm --network ci-net \
+            -e DB_NAME -e DB_USER -e DB_PASSWORD -e DB_HOST -e DB_PORT -e REQUIRE_DB=1 \
+            -v "$PWD:/app" -w /app facecheck-dev \
+            sh -c 'cargo clippy --all-targets -- -D warnings && cargo test'
+
+      - name: Script tests
+        run: |
+          sh tests/scripts/test_download_models.sh
+          sh tests/scripts/test_deploy.sh
+
+  image:
+    name: Runtime image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the runtime image (not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
