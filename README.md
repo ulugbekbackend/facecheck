@@ -46,6 +46,10 @@ the API key (`X-API-Key`) and the admin key (`X-Admin-Key`).
 
 The API is published on `127.0.0.1` by default. Set `API_BIND` in `.env` to publish it elsewhere.
 
+> **Windows (Docker Desktop):** use `127.0.0.1` in URLs, not `localhost`. `localhost` first tries IPv6, which
+> the published port does not serve, and every request then waits about 200 ms before falling back to IPv4.
+> The service itself is not slow: `http://127.0.0.1:$API_PORT/health/live` answers in a few milliseconds.
+
 ## Examples
 
 `API_URL` is the address of the service, `API_KEY` a client key.
