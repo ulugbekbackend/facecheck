@@ -23,6 +23,7 @@ pub struct TestDb {
     pub pool: PgPool,
     pub config: Config,
     name: String,
+    storage_dir: Option<std::path::PathBuf>,
 }
 
 impl TestDb {
@@ -61,7 +62,12 @@ impl TestDb {
         facecheck::db::migrate(&pool).await.expect("migrate");
         config.max_image_mb = 1;
         config.workers = 2;
-        Some(Self { pool, config, name })
+        Some(Self {
+            pool,
+            config,
+            name,
+            storage_dir: None,
+        })
     }
 
     pub fn state(&self) -> AppState {
@@ -75,6 +81,9 @@ impl TestDb {
 
 impl Drop for TestDb {
     fn drop(&mut self) {
+        if let Some(dir) = &self.storage_dir {
+            let _ = std::fs::remove_dir_all(dir);
+        }
         let options = self.config.db.connect_options().database("postgres");
         let name = self.name.clone();
         let _ = std::thread::spawn(move || {
@@ -171,4 +180,29 @@ pub async fn post_images(
         request = request.header(*name, *value);
     }
     send(app, request.body(Body::from(body)).unwrap()).await
+}
+
+impl TestDb {
+    /// Turns on image storage in a private temporary directory (removed with the test).
+    pub fn with_storage(&mut self) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("facecheck-test-{}", Uuid::new_v4().simple()));
+        self.config.store_images = true;
+        self.config.storage_dir = dir.clone();
+        self.storage_dir = Some(dir.clone());
+        dir
+    }
+}
+
+/// Names of the files in a directory (empty when it does not exist).
+pub fn files_in(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
 }
