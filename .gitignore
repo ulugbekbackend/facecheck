@@ -1,0 +1,21 @@
+# Rust
+target/
+
+# Lokal hujjatlar va agent fayllari
+docs/
+hujjatlar/
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Muhit va sirlar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Modellar, ma'lumotlar, yuklangan rasmlar
+models/
+data/
