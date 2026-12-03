@@ -12,8 +12,8 @@ use crate::auth::AuthClient;
 use crate::dto::face_json;
 use crate::error::AppError;
 use crate::extract::{multipart_rejection, read_single_images, take};
+use crate::services::attempt::{INVALID_FORMAT_MESSAGE, elapsed_ms};
 use crate::services::hashing::is_jpeg_or_png;
-use crate::services::verify::{INVALID_FORMAT_MESSAGE, elapsed_ms};
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
