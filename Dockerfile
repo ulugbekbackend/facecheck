@@ -32,6 +32,7 @@ FROM rust:1-trixie AS dev
 RUN apt-get update && apt-get install -y --no-install-recommends \
       clang libclang-dev pkg-config libjpeg62-turbo libpng16-16 \
     && rm -rf /var/lib/apt/lists/*
+RUN rustup component add rustfmt clippy
 COPY --from=opencv /opt/opencv /opt/opencv
 ENV PKG_CONFIG_PATH=/opt/opencv/lib/pkgconfig \
     LD_LIBRARY_PATH=/opt/opencv/lib \
