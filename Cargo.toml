@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/facecheck-core", "crates/facecheck"]
+members = ["crates/facecheck-core", "crates/facecheck", "crates/loadtest"]
 
 [workspace.package]
 edition = "2024"
