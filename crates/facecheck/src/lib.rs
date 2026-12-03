@@ -9,6 +9,7 @@ pub mod error;
 pub mod extract;
 pub mod logging;
 pub mod middleware;
+pub mod openapi;
 pub mod rate_limit;
 pub mod repo;
 pub mod routes;

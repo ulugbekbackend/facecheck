@@ -6,6 +6,7 @@ use axum::routing::{patch, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::auth::AdminAuth;
@@ -22,7 +23,8 @@ pub fn router() -> Router<AppState> {
         .route("/v1/admin/clients/{id}/rotate-key", post(rotate_key))
 }
 
-#[derive(Debug, Serialize)]
+/// An API client.
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ClientOut {
     pub id: Uuid,
     pub name: String,
@@ -41,19 +43,20 @@ impl From<ClientRow> for ClientOut {
     }
 }
 
-#[derive(Debug, Serialize)]
+/// A client together with its API key. The key is shown only in this response.
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ClientWithKey {
     #[serde(flatten)]
     pub client: ClientOut,
     pub api_key: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateClient {
     pub name: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateClient {
     pub is_active: bool,
 }

@@ -7,6 +7,7 @@ use axum::routing::{delete, post};
 use axum::{Json, Router};
 use bytes::Bytes;
 use serde::Serialize;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::auth::AuthClient;
@@ -27,20 +28,23 @@ pub fn router() -> Router<AppState> {
         .route("/v1/subjects/{external_id}", delete(delete_handler))
 }
 
-#[derive(Serialize)]
-struct TemplateOut {
-    id: Uuid,
-    quality_score: f64,
-    model_name: String,
-    model_version: String,
+/// One enrolled photo.
+#[derive(Serialize, ToSchema)]
+pub struct TemplateOut {
+    pub id: Uuid,
+    pub quality_score: f64,
+    pub model_name: String,
+    pub model_version: String,
 }
 
-#[derive(Serialize)]
-struct EnrollOut {
-    subject_id: Uuid,
-    external_id: String,
-    created: bool,
-    templates: Vec<TemplateOut>,
+/// The person after enrolling.
+#[derive(Serialize, ToSchema)]
+pub struct EnrollOut {
+    pub subject_id: Uuid,
+    pub external_id: String,
+    /// True when the person did not exist before.
+    pub created: bool,
+    pub templates: Vec<TemplateOut>,
 }
 
 impl From<Enrolled> for EnrollOut {

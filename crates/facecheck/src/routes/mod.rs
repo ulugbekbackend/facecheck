@@ -9,8 +9,10 @@ use crate::state::AppState;
 
 pub mod admin;
 pub mod detect;
+pub mod docs;
 pub mod health;
 pub mod subjects;
+pub mod verifications;
 pub mod verify;
 
 /// Routes without middleware (tests add their own routes before layering).
@@ -21,6 +23,8 @@ pub fn routes(state: AppState) -> Router {
         .merge(detect::router())
         .merge(verify::router())
         .merge(subjects::router())
+        .merge(verifications::router())
+        .merge(docs::router(state.config.docs_enabled))
         .with_state(state)
 }
 
