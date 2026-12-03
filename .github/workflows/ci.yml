@@ -1,12 +1,19 @@
 name: CI
 
 on:
+  # A branch with an open pull request is checked once, by the pull request run.
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
@@ -80,6 +87,9 @@ jobs:
   image:
     name: Runtime image
     runs-on: ubuntu-latest
+    # Waits for the test job so that the OpenCV layers it cached are reused, instead of
+    # building OpenCV a second time in parallel.
+    needs: test
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
