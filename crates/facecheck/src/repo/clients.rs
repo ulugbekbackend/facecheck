@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, FromRow)]
@@ -7,7 +7,7 @@ pub struct ClientRow {
     pub id: Uuid,
     pub name: String,
     pub is_active: bool,
-    pub created_at: DateTime<Utc>,
+    pub created_at: OffsetDateTime,
 }
 
 pub async fn insert(

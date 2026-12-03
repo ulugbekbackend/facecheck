@@ -3,10 +3,10 @@
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use chrono::{DateTime, Utc};
 use facecheck_core::{BBox, DetectedFace, QualityMetrics, QualityReport};
 use serde::Serialize;
 use serde_json::Value;
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -182,7 +182,8 @@ pub struct VerificationOut {
     pub model_version: Option<String>,
     pub error_code: Option<String>,
     pub duration_ms: i32,
-    pub created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
 }
 
 impl From<VerificationRow> for VerificationOut {

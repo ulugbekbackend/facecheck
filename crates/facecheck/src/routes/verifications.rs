@@ -6,9 +6,10 @@ use axum::routing::get;
 use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Deserialize;
 use serde_json::json;
+use time::format_description::well_known::Rfc3339;
+use time::{OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
 use crate::auth::AuthClient;
@@ -47,26 +48,26 @@ pub struct ListParams {
     cursor: Option<String>,
 }
 
-pub fn encode_cursor(created_at: DateTime<Utc>, id: Uuid) -> String {
+pub fn encode_cursor(created_at: OffsetDateTime, id: Uuid) -> String {
     let payload = json!({
-        "t": created_at.to_rfc3339_opts(SecondsFormat::Micros, true),
+        "t": created_at.format(&Rfc3339).unwrap_or_default(),
         "i": id,
     });
     URL_SAFE_NO_PAD.encode(payload.to_string())
 }
 
-pub fn decode_cursor(cursor: &str) -> Option<(DateTime<Utc>, Uuid)> {
+pub fn decode_cursor(cursor: &str) -> Option<(OffsetDateTime, Uuid)> {
     let bytes = URL_SAFE_NO_PAD.decode(cursor).ok()?;
     let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    let created_at = DateTime::parse_from_rfc3339(value.get("t")?.as_str()?).ok()?;
+    let created_at = parse_time(value.get("t")?.as_str()?)?;
     let id = Uuid::parse_str(value.get("i")?.as_str()?).ok()?;
-    Some((created_at.with_timezone(&Utc), id))
+    Some((created_at, id))
 }
 
-fn parse_time(value: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(value)
+fn parse_time(value: &str) -> Option<OffsetDateTime> {
+    OffsetDateTime::parse(value, &Rfc3339)
         .ok()
-        .map(|t| t.with_timezone(&Utc))
+        .map(|t| t.to_offset(UtcOffset::UTC))
 }
 
 /// Validates the query. Returns the filter and the page size.
@@ -172,9 +173,7 @@ mod tests {
 
     #[test]
     fn cursor_round_trips_with_microseconds() {
-        let created_at = DateTime::parse_from_rfc3339("2026-12-03T05:00:13.730902Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let created_at = parse_time("2026-12-03T05:00:13.730902Z").unwrap();
         let id = Uuid::new_v4();
         assert_eq!(
             decode_cursor(&encode_cursor(created_at, id)),

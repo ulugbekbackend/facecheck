@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// A verification as stored.
@@ -20,7 +20,7 @@ pub struct VerificationRow {
     pub image2_sha256: Option<String>,
     pub error_code: Option<String>,
     pub duration_ms: i32,
-    pub created_at: DateTime<Utc>,
+    pub created_at: OffsetDateTime,
 }
 
 const COLUMNS: &str = "id, subject_id, type, status, decision, is_match, score, threshold, \
@@ -116,10 +116,10 @@ pub struct HistoryFilter {
     pub subject_external_id: Option<String>,
     pub status: Option<String>,
     pub kind: Option<String>,
-    pub created_from: Option<DateTime<Utc>>,
-    pub created_to: Option<DateTime<Utc>>,
+    pub created_from: Option<OffsetDateTime>,
+    pub created_to: Option<OffsetDateTime>,
     /// Only rows strictly older than this `(created_at, id)` position.
-    pub before: Option<(DateTime<Utc>, Uuid)>,
+    pub before: Option<(OffsetDateTime, Uuid)>,
 }
 
 /// Newest first; ties on `created_at` are ordered by `id`.
