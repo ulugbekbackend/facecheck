@@ -1,0 +1,46 @@
+[package]
+name = "facecheck"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "facecheck"
+
+[[bin]]
+name = "facecheck"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+axum = { version = "0.8.9", features = ["multipart"] }
+base64 = "0.23.1"
+bytes = "1.12.2"
+clap = { version = "4.6.10", features = ["derive"] }
+dotenvy = "0.15.7"
+envy = "0.4.2"
+facecheck-core = { version = "0.1.0", path = "../facecheck-core" }
+flume = "0.12.0"
+futures-util = "0.3.34"
+getrandom = "0.4.3"
+http = "1.6.0"
+http-body-util = "0.1.5"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "time", "migrate", "macros"] }
+subtle = "2.6.1"
+thiserror = "2.0.21"
+time = { version = "0.3.55", features = ["serde-well-known", "formatting", "parsing"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "fs"] }
+tracing = "0.1.44"
+tracing-appender = "0.2.5"
+tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
+utoipa = { version = "6.0.0", features = ["time", "uuid"] }
+utoipa-redoc = { version = "7.0.0", features = ["axum"] }
+utoipa-swagger-ui = { version = "10.0.2", features = ["axum", "vendored"] }
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }
+uuid = "1.29.3"
